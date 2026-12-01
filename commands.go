@@ -91,17 +91,17 @@ func cmdGo(r Repo, input string) error {
 	if err != nil || wt == nil {
 		return err
 	}
+	// Without Rex, the path is still worth printing.
 	label := filepath.Base(wt.Path)
 	id, err := findSession(label)
+	if err == nil && id == "" {
+		id, err = newSession(label, wt.Path)
+	}
 	if err != nil {
-		return err
+		warn("couldn't open Rex session %s: %v", label, err)
+	} else {
+		show(label, id)
 	}
-	if id == "" {
-		if id, err = newSession(label, wt.Path); err != nil {
-			return err
-		}
-	}
-	show(label, id)
 	printPath(wt.Path)
 	return nil
 }
@@ -123,7 +123,10 @@ func cmdRm(r Repo, input string, force bool) error {
 	label := filepath.Base(wt.Path)
 	id, err := findSession(label)
 	if err != nil {
-		return err
+		if !force {
+			return fmt.Errorf("looking up Rex session %s: %w; use --force to remove anyway", label, err)
+		}
+		warn("couldn't look up Rex session %s, leaving it: %v", label, err)
 	}
 	if id != "" && !force {
 		busy, err := busyPanes(id)
@@ -156,34 +159,32 @@ func cmdLs(r Repo) error {
 	if err != nil {
 		return err
 	}
-	table, err := listTable(wts)
-	if err != nil {
-		return err
-	}
-	fmt.Print(table)
+	fmt.Print(listTable(wts))
 	return nil
 }
 
 // listTable renders one line per worktree. Its first column is the slug,
-// which the fzf picker reads back.
-func listTable(wts []Worktree) (string, error) {
+// which the fzf picker reads back. If Rex can't be reached, the session
+// column shows "?".
+func listTable(wts []Worktree) string {
 	sessions, err := rexSessions()
 	if err != nil {
-		return "", err
+		warn("couldn't list Rex sessions: %v", err)
 	}
 	var buf bytes.Buffer
 	tw := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
 	for _, wt := range wts {
 		session := "no session"
-		if sessions[filepath.Base(wt.Path)] != "" {
+		switch {
+		case err != nil:
+			session = "?"
+		case sessions[filepath.Base(wt.Path)] != "":
 			session = "session"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", wt.Slug, wt.Branch, wt.status(), session)
 	}
-	if err := tw.Flush(); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
+	tw.Flush() // writes to a bytes.Buffer, which can't fail
+	return buf.String()
 }
 
 // selectWorktree resolves input to a managed worktree, or lets the user pick
@@ -200,11 +201,7 @@ func (r Repo) selectWorktree(input string) (*Worktree, error) {
 		if len(wts) == 0 {
 			return nil, fmt.Errorf("no worktrees in %s", r.WorktreesDir())
 		}
-		table, err := listTable(wts)
-		if err != nil {
-			return nil, err
-		}
-		choice, err := fzfPick(table)
+		choice, err := fzfPick(listTable(wts))
 		if err != nil || choice == "" {
 			return nil, err
 		}

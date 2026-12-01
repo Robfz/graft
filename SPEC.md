@@ -10,7 +10,11 @@ A personal CLI that owns the lifecycle of git worktrees for an agent-driven work
 
 ## Repository resolution
 
-- graft runs from anywhere inside a repo, including a linked worktree. It resolves the main checkout as the parent of `git rev-parse --path-format=absolute --git-common-dir`.
+- graft runs from anywhere inside a repo, including a linked worktree. It resolves the main checkout as:
+  - the current checkout's top level, when git-dir and common-dir match (inside the main checkout);
+  - otherwise the common dir's `core.worktree`, if set (submodules);
+  - otherwise the parent of the common dir, if it is named `.git`.
+- A linked worktree of a repo with a separate git dir records no main checkout; graft exits with an error there and works from the main checkout.
 - Outside a git repo it exits with an error.
 - `<repo>` is the basename of the main checkout's folder.
 
@@ -59,7 +63,7 @@ A CLI can't change its parent shell's directory, so `go` switches by showing the
 
 1. Without a name, pick a worktree with fzf.
 2. Refuse if the current directory is inside the target worktree.
-3. Refuse if any pane in the worktree's Rex session has something other than the shell in the foreground (e.g. an agent, even an idle one). Skipped if there is no session.
+3. Refuse if any pane in the worktree's Rex session has something other than a shell in the foreground (e.g. an agent, even an idle one, or a program started with `exec`). A pane whose process can't be read counts as busy. Skipped if there is no session.
 4. `git worktree remove <path>`. Git refuses on uncommitted or untracked changes, and graft relies on that check without reimplementing it.
 5. Kill the Rex session if it exists.
 
@@ -92,6 +96,7 @@ graft drives the `rex` CLI. It installs nothing into Rex.
 - **Create:** `rex new <label> -c <worktree path>`, with the setup-then-shell command for `new`.
 - **Show:** `rex -C <client> do session.select session_id=<id>`. The client is `REX_CLIENT` if set, otherwise the only connected client of kind `app`. Showing requires Remote Control to be on. If it can't show the session (no app client, more than one, or Remote Control off), graft prints the label and a hint and still exits 0; the session exists.
 - **Kill:** `rex kill <session>`, only as the last step of `rm`.
+- **Unreachable:** if `rex` fails, `ls` and the picker show `?` for the session, `go` warns and still prints the path, and `rm` refuses unless `--force`, in which case it removes the worktree and leaves the session. `new` fails before creating anything.
 
 ## Setup script
 

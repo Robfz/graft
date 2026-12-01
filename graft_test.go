@@ -113,6 +113,7 @@ const (
 	runningSetup    = `{"last_exit":null,"child":{"pid":54375,"name":"bash","path":"/bin/bash"},"foreground":{"pid":54380,"name":"bash","path":"/bin/bash"},"ancestors":[{"pid":54375,"name":"bash","path":"/bin/bash"}]}`
 	shellAfterSetup = `{"last_exit":null,"child":{"pid":54375,"name":"zsh","path":"/bin/zsh"},"foreground":{"pid":54375,"name":"zsh","path":"/bin/zsh"}}`
 	noForeground    = `{"last_exit":0}`
+	execProgram     = `{"last_exit":null,"child":{"pid":54130,"name":"login","path":"/usr/bin/login"},"foreground":{"pid":54132,"name":"vim","path":"/usr/bin/vim"},"ancestors":[{"pid":54130,"name":"login","path":"/usr/bin/login"}]}`
 )
 
 func TestRunsOnlyShell(t *testing.T) {
@@ -125,6 +126,7 @@ func TestRunsOnlyShell(t *testing.T) {
 		{"setup running", runningSetup, false},
 		{"shell after setup", shellAfterSetup, true},
 		{"no foreground", noForeground, false},
+		{"program started with exec", execProgram, false},
 	}
 	for _, tt := range tests {
 		var p paneProcess
@@ -159,7 +161,7 @@ func TestPickAppClient(t *testing.T) {
 
 func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always"}, args...)...)
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -214,5 +216,38 @@ func TestRepoFromLinkedWorktree(t *testing.T) {
 
 	if _, err := resolveRepo(root); err == nil {
 		t.Error("resolveRepo outside a repo succeeded")
+	}
+}
+
+func TestResolveRepoLayouts(t *testing.T) {
+	root := realPath(t.TempDir())
+
+	// Submodule: the common dir is <super>/.git/modules/sub.
+	src, super := filepath.Join(root, "src"), filepath.Join(root, "super")
+	git(t, root, "init", "-q", src)
+	git(t, src, "commit", "-q", "--allow-empty", "-m", "init")
+	git(t, root, "init", "-q", super)
+	git(t, super, "commit", "-q", "--allow-empty", "-m", "init")
+	git(t, super, "submodule", "add", "-q", src, "sub")
+	sub := filepath.Join(super, "sub")
+	subWT := filepath.Join(root, "sub-wt")
+	git(t, sub, "worktree", "add", "-q", subWT)
+	for _, dir := range []string{sub, subWT} {
+		if got, err := resolveRepo(dir); err != nil || got.Main != sub {
+			t.Errorf("resolveRepo(%s) = %+v, %v; want Main %s", dir, got, err, sub)
+		}
+	}
+
+	// Separate git dir: found from the main checkout, refused from a linked worktree.
+	sep := filepath.Join(root, "sep")
+	git(t, root, "init", "-q", "--separate-git-dir="+filepath.Join(root, "sep-gitdir"), sep)
+	git(t, sep, "commit", "-q", "--allow-empty", "-m", "init")
+	sepWT := filepath.Join(root, "sep-wt")
+	git(t, sep, "worktree", "add", "-q", sepWT)
+	if got, err := resolveRepo(sep); err != nil || got.Main != sep {
+		t.Errorf("resolveRepo(%s) = %+v, %v; want Main %s", sep, got, err, sep)
+	}
+	if _, err := resolveRepo(sepWT); err == nil {
+		t.Errorf("resolveRepo(%s) succeeded", sepWT)
 	}
 }

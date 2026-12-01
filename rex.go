@@ -14,6 +14,14 @@ const (
 	loginPath = "/usr/bin/login"
 )
 
+// shells are the programs that count as a pane's idle shell. A program the user
+// started with exec also has no ancestors besides login(1), so the process
+// tree alone can't tell it apart from the shell.
+var shells = map[string]bool{
+	"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true,
+	"ksh": true, "csh": true, "tcsh": true, "nu": true,
+}
+
 func rexJSON(v any, args ...string) error {
 	out, err := output("", "rex", args...)
 	if err != nil {
@@ -134,10 +142,11 @@ type paneProcess struct {
 }
 
 // runsOnlyShell reports whether nothing but the pane's shell is in the
-// foreground: the foreground process has no ancestors besides login(1).
-// Without a foreground process the pane's state is unknown, so it counts as busy.
+// foreground: the foreground process is a shell with no ancestors besides
+// login(1). Without a foreground process the pane's state is unknown, so it
+// counts as busy.
 func (p paneProcess) runsOnlyShell() bool {
-	if p.Foreground == nil {
+	if p.Foreground == nil || !shells[p.Foreground.Name] {
 		return false
 	}
 	ancestors := p.Ancestors

@@ -19,11 +19,31 @@ type Repo struct {
 // resolveRepo finds the main checkout of the repository containing dir (the
 // current directory if empty), including from inside a linked worktree.
 func resolveRepo(dir string) (Repo, error) {
-	commonDir, err := output(dir, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
+	out, err := output(dir, "git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-toplevel")
+	lines := strings.Split(out, "\n")
+	if err != nil || len(lines) != 3 {
 		return Repo{}, errors.New("not inside a git repository")
 	}
-	main := realPath(filepath.Dir(commonDir))
+	gitDir, commonDir, toplevel := realPath(lines[0]), realPath(lines[1]), lines[2]
+
+	var main string
+	switch worktree, _ := output("", "git", "--git-dir="+commonDir, "config", "core.worktree"); {
+	case gitDir == commonDir:
+		// In the main checkout itself.
+		main = toplevel
+	case worktree != "":
+		// A submodule's git dir records its checkout, relative to the git dir.
+		if !filepath.IsAbs(worktree) {
+			worktree = filepath.Join(commonDir, worktree)
+		}
+		main = worktree
+	case filepath.Base(commonDir) == ".git":
+		main = filepath.Dir(commonDir)
+	default:
+		// A separate git dir doesn't record where its main checkout is.
+		return Repo{}, fmt.Errorf("can't find the main checkout of %s from a linked worktree; run graft from the main checkout", commonDir)
+	}
+	main = realPath(main)
 	return Repo{Main: main, Name: filepath.Base(main)}, nil
 }
 
