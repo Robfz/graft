@@ -94,8 +94,15 @@ graft drives the `rex` CLI. It installs nothing into Rex.
 
 - **Label:** the session label is the folder name (`myrepo-fix-login`). The repo prefix keeps units with the same name in different repos apart.
 - **Lookup:** by label, via `rex ls --json`. Rex exposes no session folder, and per-pane `pwd` changes as panes `cd`. Renaming a session in Rex breaks the link; `go` then creates a new session. Accepted limitation.
-- **Create:** `rex new <label> -c <worktree path>`, with the setup-then-shell command for `new`.
-- **Show:** `rex -C <client> do session.select session_id=<id>`. The client is `REX_CLIENT` if set, otherwise the only connected client of kind `app`. Showing requires Remote Control to be on. If it can't show the session (no app client, more than one, or Remote Control off), graft prints the label and a hint and still exits 0; the session exists.
+- **Create:** `rex new <label> -c <worktree path>`, with the setup-then-shell command for `new`:
+
+  ```sh
+  sh -c 'set -m; "$1/.worktree-setup" "$1"; exec "${SHELL:-/bin/sh}" -l' sh <main checkout>
+  ```
+
+  `set -m` runs the setup in its own process group, so it is the pane's foreground process (`rm` sees it running) and Ctrl-C stops only the setup. The shell starts whether or not setup succeeded.
+- **Show:** `rex -C <client> do session.select session_id=<id>`. The client is `REX_CLIENT` if set, otherwise the only connected client of kind `app`. Showing requires Remote Control to be on. It switches the app to the session but doesn't bring the app to the front. If it can't show the session (no app client, more than one, or Remote Control off), graft prints the label and a hint and still exits 0; the session exists.
+- **Running-process check:** each terminal pane (`rex block ls -s <session> --json`, creator `com.superlogical.terminal`) is queried with `rex block call -s <session> -b <block> process`, which returns the foreground process and its ancestors. A plain Rex pane runs its shell under `/usr/bin/login`. A pane runs only its shell when the foreground process is a known shell with no ancestors besides login.
 - **Kill:** `rex kill <session>`, only as the last step of `rm`.
 - **Unreachable:** if `rex` fails, `ls` and the picker show `?` for the session, `go` warns and still prints the path, and `rm` refuses unless `--force`, in which case it removes the worktree and leaves the session. `new` fails before creating anything.
 
@@ -131,9 +138,3 @@ graft drives the `rex` CLI. It installs nothing into Rex.
   ```
 
 - No self-update command.
-
-## To verify during implementation
-
-- The exact `rex do session.select` invocation, and whether it brings the Rex app to the front or only switches sessions inside it.
-- What Rex's per-pane `process` query returns, and how to tell "only the shell" apart from a running program, for `rm`'s running-process check.
-- How to make `rex new` run `.worktree-setup` and then leave an interactive shell open, including when setup fails.
