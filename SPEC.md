@@ -37,11 +37,12 @@ A personal CLI that owns the lifecycle of git worktrees for an agent-driven work
 
 1. Validate the name (see above).
 2. `git fetch origin`. If the fetch fails, print a warning and continue with local refs.
-3. Resolve the base: `--base <ref>` if given (validated with `git rev-parse --verify`), otherwise `origin/HEAD`. If `origin/HEAD` doesn't exist, error with a hint to run `git remote set-head origin --auto`.
+3. Resolve the base: `--base <ref>` if given (validated with `git rev-parse --verify` in the current directory, so `HEAD` means the checkout graft runs from), otherwise `origin/HEAD`. If `origin/HEAD` doesn't exist, error with a hint to run `git remote set-head origin --auto`.
 4. Refuse if any of these exist:
    - the target folder
    - local branch `robfz/<name>`
    - remote branch `origin/robfz/<name>`
+   - a Rex session labeled with the folder name, since a second one would make lookup by label ambiguous
 
    Branches are always new; graft never adopts an existing one.
 5. Create the `<repo>.worktrees/` folder if missing, then `git worktree add --no-track -b robfz/<name> <path> <base>`.
