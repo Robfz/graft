@@ -32,10 +32,22 @@ func visible(dir, name string, args ...string) error {
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s %s: %w", name, args[0], err)
+		err = fmt.Errorf("%s %s: %w", name, args[0], err)
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return reportedError{err}
+		}
+		return err
 	}
 	return nil
 }
+
+// reportedError is a failure the command already explained on stderr, so
+// graft exits without repeating it.
+type reportedError struct{ err error }
+
+func (e reportedError) Error() string { return e.err.Error() }
+func (e reportedError) Unwrap() error { return e.err }
 
 func warn(format string, a ...any) {
 	fmt.Fprintf(os.Stderr, "graft: "+format+"\n", a...)

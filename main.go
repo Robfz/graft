@@ -23,7 +23,10 @@ var requiredTools = []string{"git", "rex", "fzf", "pbcopy"}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "graft:", err)
+		var reported reportedError
+		if !errors.As(err, &reported) {
+			fmt.Fprintln(os.Stderr, "graft:", err)
+		}
 		os.Exit(1)
 	}
 }
