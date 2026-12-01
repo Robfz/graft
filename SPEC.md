@@ -131,10 +131,10 @@ graft drives the `rex` CLI. It installs nothing into Rex.
 - Go, in `~/dev/graft`, published as `github.com/robfz/graft` (public).
 - Target: darwin/arm64 only.
 - Release: pushing a `v*` tag triggers a plain GitHub Actions workflow (no GoReleaser). It runs `go vet` and `go test`, builds `graft` with the tag embedded via `-ldflags "-X main.version=<tag>"`, and runs `gh release create <tag> graft`. Tags are created by hand.
-- Install and update (the same command for both):
+- Install and update (the same command for both) with `install.sh`, which downloads the latest release asset into `~/.local/bin`:
 
   ```sh
-  gh release download -R robfz/graft -p graft -D ~/.local/bin --clobber && chmod +x ~/.local/bin/graft
+  curl -fsSL https://raw.githubusercontent.com/robfz/graft/main/install.sh | sh
   ```
 
 - No self-update command.

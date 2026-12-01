@@ -7,7 +7,7 @@ macOS on Apple silicon only. Requires `git`, `rex`, `fzf` and `pbcopy`.
 ## Install and update
 
 ```sh
-gh release download -R robfz/graft -p graft -D ~/.local/bin --clobber && chmod +x ~/.local/bin/graft
+curl -fsSL https://raw.githubusercontent.com/robfz/graft/main/install.sh | sh
 ```
 
 ## Usage
